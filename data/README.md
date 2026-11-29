@@ -19,4 +19,4 @@
 
 CSV 읽기: `pd.read_csv(path, header=None, names=["time", "signal"])`
 
-원본은 GitHub 업로드 제외. 데이터 경로는 프로젝트 폴더를 기준으로 지정. 분할 기준은 [프로젝트 README](../README.md) 참고.
+원본은 GitHub 업로드 제외. 데이터 경로는 프로젝트 폴더를 기준으로 지정. 최종 개발 검증은 11~40번 번호 그룹 단위 5-fold이다. 1~10번은 과거 개발 논의에 참고한 기존 시험 세트로, 고정 모델의 참고 평가에 사용한다. 상세 이력은 [평가 절차](../docs/evaluation_protocol.md)를 참고한다.

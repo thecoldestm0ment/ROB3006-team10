@@ -1,6 +1,8 @@
 """Compare Welch band counts on the same motor folds as v4."""
 
 import argparse
+import json
+import platform
 from pathlib import Path
 
 import numpy as np
@@ -121,7 +123,7 @@ def write_report(output, summary, splits, sample_count):
     best = summary.loc[summary["mean_oof_f1"].idxmax()]
     scores = summary.set_index("method")["mean_oof_f1"]
     combined_delta = scores.loc[COMBINED_METHOD] - scores.loc["welch_32"]
-    (output / "experiment.md").write_text(
+    (output / "cv_report.md").write_text(
         f"""# v5 Welch 대역 수와 특징 조합 비교
 
 11~40번 모터 번호 그룹의 CSV {sample_count:,}개를 사용했다. 같은 번호의 정상·불량 폴더는 같은 그룹으로 묶었다. v4에서 사용한 모터 단위 5-fold 분할 세 가지와 랜덤포레스트 설정을 그대로 사용했다. 불량 판정 기준은 {THRESHOLD}이다. 1~10번 시험 폴더는 이번 실행에서 읽지 않았다.
@@ -151,7 +153,7 @@ scikit-learn {sklearn.__version__}, SciPy {scipy_version}
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-root", type=Path, default=DATA_ROOT)
-    parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT / "results" / "v5_welch_comparison")
+    parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT / "results" / "v5_reproduction")
     args = parser.parse_args()
     splits = {"v3_outer_folds": v3_outer_folds()}
     splits.update({f"seed_{seed}": reshuffled_folds(seed) for seed in (42, 73)})
@@ -171,6 +173,12 @@ def main():
     metrics.to_csv(output / "split_metrics.csv", index=False)
     summary.to_csv(output / "summary.csv", index=False)
     write_report(output, summary, splits, len(labels))
+    run_info = {"evaluation_scope": "development_feature_selection_cv",
+                "development_ids": list(DEVELOPMENT_IDS), "n_csv": len(labels),
+                "splits": splits, "rf_params": RF_PARAMS, "threshold": THRESHOLD,
+                "versions": {"python": platform.python_version(), "numpy": np.__version__,
+                             "pandas": pd.__version__, "scikit-learn": sklearn.__version__, "scipy": scipy_version}}
+    (output / "run_info.json").write_text(json.dumps(run_info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

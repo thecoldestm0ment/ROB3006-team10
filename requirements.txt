@@ -1,9 +1,5 @@
-# 실험에 사용하는 기본 라이브러리입니다.
-# 최종 제출 전, 실제로 사용한 버전을 기록합니다.
-numpy
-pandas
-scikit-learn
-matplotlib
+# 최종 제출·개발 비교 재현 환경. 원본 실행별 환경은 결과 JSON 참고.
+-r final_submission/requirements.txt
+PyWavelets==1.8.0
+matplotlib==3.10.8
 jupyterlab
-scipy
-PyWavelets

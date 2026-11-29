@@ -269,6 +269,19 @@ def _final_cv_comparison(feature_sets, labels, metadata):
     return table, pd.concat(searches, ignore_index=True)
 
 
+def _mark_final_candidate(table, selected):
+    """Mark the candidate chosen after nested model-family selection."""
+    table = table.copy()
+    mask = (table["model"].eq(selected["model"])
+            & table["feature_set"].eq(selected["feature_set"])
+            & table["selected_params"].eq(selected["selected_params"])
+            & table["threshold"].eq(selected["threshold"]))
+    if int(mask.sum()) != 1:
+        raise ValueError("Expected exactly one selected deployment candidate")
+    table["selected_as_final"] = mask
+    return table
+
+
 def _save_spectrum_figures(motor_spectra, representatives, output_dir):
     figure_dir = output_dir / "figures"
     figure_dir.mkdir(parents=True, exist_ok=True)
@@ -367,7 +380,9 @@ def _write_experiment_record(path, nested_summary, selected_row, history):
 
 최고 nested F1 모델 계열: **{best_nested['model']}** (F1={best_nested['f1']:.4f}).
 
-## 최종 모델 설정
+## 전체 개발 데이터에서 선택한 배포 후보
+
+위의 nested OOF F1은 fold마다 특징·설정·임계값을 선택하는 절차의 성능이다. 아래 고정 후보는 전체 개발 데이터의 별도 5-fold 교차검증으로 선정했다.
 
 - 모델: {selected_row['model']}
 - 특징 세트: `{selected_row['feature_set']}`
@@ -382,9 +397,9 @@ def _write_experiment_record(path, nested_summary, selected_row, history):
 - `figures/confusion_matrix_*.png`: 모델별 nested OOF 혼동행렬
 - `motor_group_metrics.csv`: 각 보류 모터의 모델별 F1
 
-## 사후검증 방지
+## 시험 데이터 사용 이력과 이번 실행 범위
 
-이전 실험에서 1~10번 테스트 점수를 확인해 개발 방향을 논의했으므로, 이 v3 실행에서는 해당 폴더를 읽지 않았습니다. 과거 점수는 `exploratory_test_1_10.csv`에 탐색 기록으로만 남겼고 최종 시험 점수라고 주장하지 않습니다. 새 독립 모터 데이터가 확보되면 최종 시험에 사용할 수 있습니다.
+이전 실험에서 1~10번 테스트 점수를 확인해 개발 방향을 논의했으므로, 이 v3 실행에서는 해당 폴더를 읽지 않았습니다. 과거 점수는 `exploratory_test_1_10.csv`에 탐색 기록으로 남겼습니다. 별도 재평가 기록은 `exploratory_test_by_model_and_folder.csv`와 `model_results_analysis.md`를 참고합니다. 기존 1~10번 결과는 재사용한 시험 세트의 참고 평가로 해석하며, 새 번호의 데이터로 추가 검증할 계획입니다.
 """,
         encoding="utf-8",
     )
@@ -392,9 +407,10 @@ def _write_experiment_record(path, nested_summary, selected_row, history):
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-root", type=Path, default=DATA_ROOT)
+    parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT / "results" / "v3_reproduction")
     args = parser.parse_args()
 
-    output_dir = PROJECT_ROOT / "results" / "v3"
+    output_dir = args.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
     feature_sets, labels, metadata, motor_spectra, representatives = load_dataset_v3(
         args.data_root
@@ -440,6 +456,7 @@ def main() -> None:
         model_comparison["model"] == best_nested_model
     ].iloc[0].to_dict()
 
+    candidate_comparison = _mark_final_candidate(candidate_comparison, selected)
     candidate_comparison.to_csv(output_dir / "candidate_comparison.csv", index=False)
     model_comparison.to_csv(output_dir / "model_comparison.csv", index=False)
     full_search.to_csv(output_dir / "cv_search.csv", index=False)
@@ -476,7 +493,7 @@ def main() -> None:
         ]
     )
     history.to_csv(output_dir / "exploratory_test_1_10.csv", index=False)
-    _write_experiment_record(output_dir / "experiment.md", nested, selected, history)
+    _write_experiment_record(output_dir / "cv_report.md", nested, selected, history)
 
     # Replace earlier per-family summaries; none retains a current test score.
     for model_name, spec in MODEL_SPECS.items():
@@ -491,7 +508,7 @@ def main() -> None:
             & (full_search["feature_set"] == row["feature_set"])
         ].to_csv(model_dir / "cv_search.csv", index=False)
         pd.DataFrame([{
-            "experiment_id": f"{spec['output_name']}_{row['feature_set']}_v3",
+            "experiment_id": f"{spec['output_name']}_selection_procedure_v3",
             "split": "nested_group_cv_11_40",
             "f1": row["nested_cv_f1"],
             "precision": row["nested_cv_precision"],
@@ -500,9 +517,10 @@ def main() -> None:
         }]).to_csv(model_dir / "metrics.csv", index=False)
         (model_dir / "experiment.md").write_text(
             f"# {model_name} — 모터 단위 nested CV\n\n"
-            f"- 특징 세트: `{row['feature_set']}`\n"
-            f"- 설정: `{row['selected_params']}`\n"
-            f"- nested OOF F1: {row['nested_cv_f1']:.4f}\n"
+            f"- fold마다 특징·설정·임계값을 선택한 절차의 nested OOF F1: {row['nested_cv_f1']:.4f}\n"
+            f"- 전체 개발 데이터에서 별도로 선택한 고정 후보 특징: `{row['feature_set']}`\n"
+            f"- 고정 후보 설정: `{row['selected_params']}`, 임계값 {row['threshold']:.3f}\n"
+            f"- 고정 후보의 선택용 5-fold 평균 F1: {row['cv_mean_f1']:.4f}\n"
             f"- 정밀도: {row['nested_cv_precision']:.4f}; 재현율: {row['nested_cv_recall']:.4f}\n"
             f"- 전체 3개 모델 비교는 상위 `model_comparison.csv`를 확인하세요.\n"
             f"- 1~10번은 이번 실행에서 읽지 않았습니다.\n",

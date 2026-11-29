@@ -4,9 +4,9 @@ A.  v3 baseline: the 16 amplitude-invariant features chosen by the final v3 mode
 B.  Welch bands: log10 of relative band power from a Welch PSD (16 or 32 bands).
 C.  Symlet-8 wavelet packet: relative energy of the level-4 (16) or level-5 (32) nodes.
 
-B and C are each run with 16 and 32 bands so that, with the same model and
-splits, method effects (same band count) and band-count effects (same method)
-can be read separately. Every function takes one CSV's arrays and returns a
+B and C are run with 16 and 32 features to compare the configured feature
+pipelines at the same input size, and band counts within each pipeline. These
+comparisons do not isolate a single physical cause of the score difference. Every function takes one CSV's arrays and returns a
 fixed-length dict, so features are computed once per CSV and reused.
 """
 

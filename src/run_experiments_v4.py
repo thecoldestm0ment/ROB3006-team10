@@ -220,7 +220,7 @@ def motor_error_table(pred: pd.DataFrame) -> pd.DataFrame:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data-root", type=Path, default=DATA_ROOT)
-    parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT / "results" / "v4_features")
+    parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT / "results" / "v4_reproduction")
     args = parser.parse_args()
     root = args.data_root.expanduser().resolve()
     out = args.output_dir

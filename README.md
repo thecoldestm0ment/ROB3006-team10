@@ -1,108 +1,91 @@
-# ROB3006 · 기계학습론 IC-PBL 10조
+# ROB3006 기계학습론 IC-PBL 10조
 
-모터 진동 데이터를 이용한 정상·불량 분류. 로지스틱 회귀와 랜덤 포레스트의 성능 비교.
+모터 진동 CSV의 정상·불량 분류 프로젝트입니다. 최종 방법은 **Welch 32대역 상대 전력의 상용로그 특징과 랜덤 포레스트**입니다. 개발 데이터의 같은 30개 번호 그룹을 세 방식으로 나눈 비교에서 평균 CSV 단위 OOF F1이 **0.9985**로 가장 높아 선정했습니다.
 
-## 프로젝트 구조
+## 최종 결과와 평가 범위
+
+| 평가 | 데이터와 단위 | 결과 | 해석 |
+| --- | --- | ---: | --- |
+| 기존 특징 기준선 | 11~40번, 같은 세 그룹 분할, CSV 단위 OOF | 평균 F1 0.9457 | 고정 RF에서 기존 특징 16개 비교 |
+| Welch 32대역 | 같은 개발 데이터와 분할 | 평균 F1 0.9985 | 특징 후보를 비교·선정한 개발 검증 |
+| 기존 시험 세트 참고 평가 | 1~10번 2,092 CSV | F1 1.0000 | 이전에도 사용한 시험 세트의 재평가 |
+
+기존 분할에서 기준선의 정상 오탐은 107건, 불량 누락은 223건이었고, Welch 32대역에서는 각각 3건과 10건으로 줄었습니다. [특징 비교](results/v4_features/experiment.md)와 [대역 수·특징 결합 비교](results/v5_welch_comparison/experiment.md)에 세부 수치가 있습니다.
+
+1~10번 결과는 초기 실험에서 개발 방향을 논의할 때 참고한 이력이 있습니다. 최종 조합의 선정 근거는 11~40번 그룹 교차검증이며, 1~10번 점수는 기존 시험 데이터의 참고 결과로 제시합니다. [평가 절차와 사용 이력](docs/evaluation_protocol.md)에 각 점수의 계산 범위를 정리했습니다.
+
+## 빠른 실행
+
+원본 데이터 폴더 바로 아래에 `normal/`과 `abnormal/`이 있어야 합니다. CSV는 헤더 없는 시간·진동값 2열이며 한 파일이 예측 한 건입니다. 원본 데이터는 업로드하지 않습니다.
+
+### 최종 모델의 기존 시험 세트 평가
+
+```bash
+cd final_submission
+python -m pip install -r requirements.txt
+python -m src.run_final_test --data-root "데이터 폴더 경로" --output-dir "../results/final_reference_reproduction"
+```
+
+11~40번으로 고정된 모델을 학습한 뒤 1~10번을 평가합니다. `predictions.csv`, `metrics.json`, `run.log`가 저장됩니다. 기존 실행 파일이 있는 출력 폴더에는 덮어쓰지 않으므로 재실행에는 새 폴더를 지정합니다. [제출 패키지 안내](final_submission/README.md)를 참고하세요.
+
+### v5 개발 교차검증 재현
+
+저장소 루트에서 실행합니다.
+
+```bash
+python -m pip install -r requirements.txt
+python -m src.run_experiments_v5 --data-root "데이터 폴더 경로" --output-dir "results/v5_reproduction"
+```
+
+이 명령은 11~40번만 읽고 16·32·64대역 및 기존 특징 결합을 비교합니다. 자동 생성된 `cv_report.md`와 CSV, 실행 환경 `run_info.json`은 재현 폴더에 저장됩니다. 기존 `experiment.md`는 실험 해석과 별도 시험 기록을 보존합니다.
+
+### 학습·시험 파일 중복 점검
+
+`final_submission/`에서 실행합니다.
+
+```bash
+python -m src.audit_data_overlap --data-root "데이터 폴더 경로" --output "../results/data_overlap_reproduction/overlap.json"
+```
+
+CSV 바이트, 진동 열의 float64 값, 평균 제거·RMS 정규화 후 소수 12자리 반올림한 신호를 각각 비교합니다. 파일·신호의 중복 여부와 측정 조건에 따른 일반화는 별도 확인 항목입니다.
+
+## 데이터와 최종 설정
+
+| 구분 | 번호 그룹 | 정상 CSV | 불량 CSV | 합계 |
+| --- | --- | ---: | ---: | ---: |
+| 개발 | 11~40 | 3,172 | 3,136 | 6,308 |
+| 기존 시험 | 1~10 | 1,041 | 1,051 | 2,092 |
+
+같은 번호의 정상·불량 폴더는 하나의 번호 그룹으로 묶습니다. 실제 모터의 물리적 대응 관계가 명시되지 않아 보수적으로 같은 그룹으로 처리했습니다. 개발 검증은 5-fold이며, 각 fold에서 24개 그룹으로 학습하고 6개 그룹을 보류합니다. 기존 분할과 seed 42·73 재분할은 동일한 30개 그룹을 재사용합니다.
+
+- Welch: 평균 제거, Hann 512샘플, 256샘플 겹침, 세 구간 PSD 평균
+- 입력: 0 Hz 제외 256개 빈을 32대역으로 묶고, 대역 상대 전력에 log10 적용
+- RF: 트리 200개, 최대 깊이 제한 없음, 리프 최소 샘플 2, random_state 42
+- 불량 판정: 예측 확률 0.5 이상, 정상 0·불량 1
+
+## 코드와 기록
 
 | 경로 | 내용 |
 | --- | --- |
-| [data/](data/) | 데이터 안내 및 원본 데이터 저장 위치 |
-| [src/preprocess.py](src/preprocess.py) | 공통 데이터 읽기·특징 추출·분할 |
-| [src/evaluate.py](src/evaluate.py) | 공통 성능 평가·결과 저장 |
-| [notebooks/](notebooks/) | 모델별 실험 Notebook |
-| [results/v1/](results/v1/) | 기본 시간 영역 특징 실험 결과 |
-| [results/v2/](results/v2/) | FFT 특징·폴더 단위 교차검증 실험 결과 |
-| [results/v3/](results/v3/) | 세 모델의 중첩 교차검증, 탐색 시험 결과 및 FFT 그림 |
-| [report/](report/) | 주간보고서·최종보고서 |
-| [docs/](docs/) | PPT·발표 대본 |
-| [docs/meetings/](docs/meetings/) | 회의록·교수님 피드백 |
+| [final_submission/](final_submission/) | 고정된 최종 모델의 참고 시험 실행·예측 저장·중복 점검 |
+| [src/run_experiments_v5.py](src/run_experiments_v5.py) | 대역 수와 특징 결합의 개발 교차검증 |
+| [src/preprocess_v4.py](src/preprocess_v4.py) | 기존 특징, Welch, 웨이블릿 패킷 특징 추출 |
+| [results/v5_welch_comparison/](results/v5_welch_comparison/) | 최초 v5 개발 결과와 별도 시험 기록 |
+| [results/final_reference_test/](results/final_reference_test/) | 고정 모델의 참고 시험 집계·환경 기록 |
+| [results/data_overlap_audit/](results/data_overlap_audit/) | 검사 정의와 교차 집합 중복 결과 |
+| [report/final_report.md](report/final_report.md) | 최종 방법과 결과 요약 |
+| [docs/presentation_script.md](docs/presentation_script.md) | 수정 PPT 14장 기준 발표 대본 |
 
+## 버전별 실험 이력
 
-## 데이터 및 실험 기준
+| 버전 | 주요 내용 | 실행 모듈 |
+| --- | --- | --- |
+| v1 | 시간 영역 특징과 LR·RF 비교 | `src.run_experiments` |
+| v2 | FFT 추가, 11~34번에서 설정 선택, 35~40번 검증 | `src.run_experiments_v2` |
+| v3 | 11~40번 번호 그룹 중첩 교차검증으로 세 분류기 비교 | `src.run_experiments_v3` |
+| v4 | RF 고정 후 기존 특징·Welch·웨이블릿 패킷 비교 | `src.run_experiments_v4` |
+| v5 | Welch 대역 수와 기존 특징 결합 비교, 최종 조합 선정 | `src.run_experiments_v5` |
 
-원본 ZIP의 `normal`, `abnormal` 폴더를 `data/raw/`에 배치. 원본 데이터는 GitHub 업로드 제외.
+v1·v2의 11~34/35~40 분리는 당시 실험의 구성입니다. 최종 개발 검증에는 11~40번의 그룹 교차검증을 사용합니다. v3의 RF F1 0.9172는 특징·설정·임계값 선택 절차의 중첩 OOF 점수이고, 고정 기준선의 세 분할 평균 0.9457과 계산 범위가 다릅니다.
 
-CSV 형식: 헤더 없음, 1,024행 × 2열(시간·진동 측정값). 상세 구성은 [데이터 안내](data/README.md) 참고.
-
-| 구분 | 정상·불량 각각의 번호 폴더 |
-| --- | --- |
-| 내부 학습 | 11~34번 |
-| 내부 검증 | 35~40번 |
-| 최종 학습 | 11~40번 |
-| 최종 시험 | 1~10번 |
-
-- 라벨: 정상 `0`, 불량 `1`
-- 기본 특징: 평균, 표준편차, RMS, 최댓값, 최솟값, 최대–최소 차이
-- 내부 평가: CSV 단위의 F1(binary, 불량=양성), Precision, Recall, 혼동행렬
-- 두 모델에 동일한 특징·분할 적용. CSV를 무작위로 나누지 않고 번호 폴더 단위로 분리
-- 로지스틱 회귀 표준화는 학습 데이터로만 계산. 무작위성이 있는 모델·분할은 `random_state=42` 사용
-- 모델·설정 확정 후 전체 학습용 데이터로 재학습하고 최종 시험 수행
-- 최종 평가 단위·F1 평균 방식은 수업 피드백 기준으로 통일
-
-## 환경 설정
-
-```bash
-git clone https://github.com/thecoldestm0ment/ROB3006-team10.git
-cd ROB3006-team10
-python -m pip install -r requirements.txt
-python -m jupyterlab
-```
-
-현재 공통 실험 실행 코드는 `src/run_experiments.py`입니다. 개인 PC의 원본 데이터 폴더를 지정해 두 모델의 검증·최종 시험을 같은 조건으로 실행합니다.
-
-```bash
-python -m src.run_experiments --data-root "데이터 폴더 경로"
-```
-
-`데이터 폴더 경로`에는 `normal/`과 `abnormal/` 폴더가 바로 들어 있어야 합니다. 원본 데이터는 저장소에 올리지 않습니다.
-
-## v2: 주파수 특징 및 폴더 단위 교차검증
-
-v1 결과는 `results/v1/`에, v2 결과는 `results/v2/`에 저장합니다. v2는 기존 시간 영역 특징에 FFT 기반 주파수 특징을 추가하고, 11~34번 폴더 안에서 폴더 단위 4-fold 교차검증으로 모델 설정을 선택합니다. 35~40번은 별도 검증, 1~10번은 최종 시험에만 사용합니다.
-
-```bash
-python -m src.run_experiments_v2 --data-root "데이터 폴더 경로"
-```
-
-`results/v2/folder_metrics.csv`에서 검증·시험 데이터의 폴더별 F1을 확인할 수 있습니다.
-
-## v3: 모터 폴더 단위 중첩 교차검증
-
-11~40번 폴더를 번호별로 묶어 로지스틱 회귀, 랜덤포레스트, RBF SVM을 비교했습니다. 안쪽 교차검증에서 특징·모델 설정·판정 기준을 고르고, 바깥 교차검증에서 따로 남긴 폴더의 예측으로 F1을 계산했습니다. 교차검증 F1이 가장 높은 랜덤포레스트(0.9172)를 최종 후보로 선정했습니다.
-
-```bash
-python -m src.run_experiments_v3 --data-root "데이터 폴더 경로"
-```
-
-이 명령은 11~40번의 교차검증과 그림을 재현합니다. 이전 실험에서도 확인한 1~10번의 점수는 탐색 시험으로 기록했습니다.
-
-- [교차검증 모델 비교표](results/v3/model_comparison.csv)
-- [모델별 분석 및 지표 설명](results/v3/model_results_analysis.md)
-- [1~10번 탐색 시험 결과](results/v3/exploratory_test_by_model_and_folder.csv)
-- [FFT 스펙트럼과 혼동행렬](results/v3/figures/)
-
-## 실험 기록
-
-각 버전 및 모델의 하위 폴더에 저장합니다. 예: `results/v1/logistic_regression/`, `results/v2/random_forest/`.
-
-| 파일 | 내용 |
-| --- | --- |
-| `metrics.csv` | 실험 ID·평가 지표 |
-| `experiment.md` | 특징·분할·설정·실행 방법·결과 해석 |
-| `confusion_matrix.png` | 혼동행렬 |
-
-실험 ID 예시: `lr_baseline_01`, `rf_baseline_01`. 보고서·PPT·실험 기록의 수치와 ID 일치.
-
-## 일정
-
-| 주차 | 목표 |
-| --- | --- |
-| 1주차 | 두 모델 학습·검증·비교, 보고서·PPT 초안 |
-| 2주차 | 1차 피드백 반영, 성능 개선, 최종보고서 전체 초안 |
-| 3주차 | 2차 피드백 반영, 최종 검증, 보고서 제출·발표 |
-
-금요일 저녁 결과 공유 → 토요일 회의 → 일요일 수정 → 월요일 13:00까지 보고서 제출.
-
-## 협업
-
-작업별 브랜치에서 수정 후 Pull Request로 공유하고, 확인 후 `main`에 병합. 공통 전처리·평가 변경은 두 모델에 함께 반영. PPT·Word 파일은 한 번에 한 명씩 수정.
+재현 실행의 패키지는 requirements에 고정하고 실제 사용 버전은 결과 JSON에 저장합니다. 원래 v4 자동 기록에는 scikit-learn 1.9.1·SciPy 1.18.1이 기재되어 있어, 제출 패키지의 1.7.0·1.15.3 재현 환경과 구별해 기록합니다. 버전별 원본 결과는 보존합니다.

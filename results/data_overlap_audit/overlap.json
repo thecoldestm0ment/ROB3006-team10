@@ -1,0 +1,67 @@
+{
+  "created_at_utc": "2026-11-29T19:19:53.844509+00:00",
+  "train_ids": [
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40
+  ],
+  "test_ids": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+  ],
+  "csv_counts": {
+    "train": 6308,
+    "test": 2092
+  },
+  "definitions": {
+    "file_bytes": "SHA256 of original CSV bytes",
+    "exact_vibration_float64": "SHA256 of little-endian float64 vibration column, including length",
+    "centered_rms_round12": "subtract mean, divide by RMS, round to 12 decimals, canonicalize zero, hash float64"
+  },
+  "cross_split_matching_test_csv_counts": {
+    "file_bytes": 0,
+    "exact_vibration_float64": 0,
+    "centered_rms_round12": 0
+  },
+  "matches": {
+    "file_bytes": [],
+    "exact_vibration_float64": [],
+    "centered_rms_round12": []
+  },
+  "scope": "Cross-split equality checks only; measurement-condition dependence requires separate analysis."
+}
